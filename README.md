@@ -1,6 +1,6 @@
 # Python Network Monitoring Dashboard
 
-A staged project for monitoring a simulated network. Milestone 1 builds a five-device inventory and simulated monitoring report before adding real network checks, a database, a dashboard, and alerts.
+A staged project for monitoring a simulated network. The first milestone builds a five-device inventory, simulated monitoring report, and SQLite history before adding a dashboard and alerts.
 
 ## Project plan
 
@@ -13,19 +13,19 @@ A staged project for monitoring a simulated network. Milestone 1 builds a five-d
 - [x] Report simulated availability from each device's configured status.
 - [x] Add fixed simulated latency values for online devices; show no latency when a device is offline.
 - [x] Combine availability and latency into one terminal report.
-- [ ] Manually change one device to offline, inspect the report, then restore it and inspect the report again.
+- [x] Store device details and timestamped monitoring results in SQLite.
+- [x] Manually change Server 1 to offline, inspect the report, then restore it and confirm its latency returns.
+- [x] Add automated unit tests for simulated availability and latency.
 
 All device IPs, statuses, and latency values are illustrative. The current milestone does not contact devices or measure live network response time.
 
 ### Next milestones
 
-1. Complete and demonstrate the simulated outage/recovery scenario.
-2. Add persistent device and monitoring history storage with SQLite.
-3. Build the dashboard with device status, latency, history charts, and device details.
-4. Add alerts for outages, duplicate suppression, and recovery.
-5. Add automated tests and improve handling of monitoring and database failures.
-6. Prepare portfolio documentation, an architecture diagram, and demo materials.
-7. Consider real ICMP/TCP checks, SNMP, Cisco device integration, and Docker as later extensions.
+1. Build the dashboard with device status, latency, history charts, and device details using the stored records.
+2. Add alerts for outages, duplicate suppression, and recovery.
+3. Add database tests and improve handling of database failures.
+4. Prepare portfolio documentation, an architecture diagram, and demo materials.
+5. Consider real ICMP/TCP checks, SNMP, Cisco device integration, and Docker as later extensions.
 
 ## Setup
 
@@ -45,18 +45,27 @@ Run the simulated report from the project root:
 py -m app.main
 ```
 
+Run the automated tests with Python's built-in test runner:
+
+```powershell
+py -m unittest discover -s tests -v
+```
+
 To simulate an outage, change a device's `status` to `offline` in `app/devices/device_config.py`. Restore it to `online` to simulate recovery.
 
 ## Project layout
 
 ```text
 app/
+  database/
+    database.py
   devices/
     device_config.py
   monitoring/
     availability.py
     latency.py
   main.py
+network_monitor.db  # created automatically when the report is run
 tests/
 docs/
 ```
