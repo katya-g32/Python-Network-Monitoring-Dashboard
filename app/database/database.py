@@ -1,6 +1,8 @@
 """Store configured devices and monitoring snapshots in SQLite."""
 
 import sqlite3
+import os
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -9,12 +11,21 @@ from typing import Dict, List, Optional
 DEFAULT_DATABASE_PATH = Path(__file__).resolve().parents[2] / "network_monitor.db"
 
 
-def initialize_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
+def resolve_database_path(database_path: Optional[Path] = None) -> Path:
+    """Resolve an explicit path, test override, or project default in that order."""
+    if database_path is not None:
+        return Path(database_path)
+
+    configured_path = os.environ.get("NETWORK_MONITOR_DB")
+    return Path(configured_path) if configured_path else DEFAULT_DATABASE_PATH
+
+
+def initialize_database(database_path: Optional[Path] = None) -> None:
     """Create the device and monitoring history tables if they do not exist."""
-    database_path = Path(database_path)
+    database_path = resolve_database_path(database_path)
     database_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with sqlite3.connect(database_path) as connection:
+    with closing(sqlite3.connect(database_path)) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.executescript(
             """
@@ -41,7 +52,7 @@ def initialize_database(database_path: Path = DEFAULT_DATABASE_PATH) -> None:
 
 
 def save_monitoring_cycle(
-    results: List[Dict], database_path: Path = DEFAULT_DATABASE_PATH
+    results: List[Dict], database_path: Optional[Path] = None
 ) -> str:
     """Upsert device details and append one timestamped result per device.
 
@@ -49,52 +60,55 @@ def save_monitoring_cycle(
     The entire cycle is stored in one transaction so a partial cycle is not
     left behind if saving one of its records fails.
     """
+    database_path = resolve_database_path(database_path)
     initialize_database(database_path)
-    checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    checked_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
-    with sqlite3.connect(database_path) as connection:
+    with closing(sqlite3.connect(database_path)) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
-        for result in results:
-            connection.execute(
-                """
-                INSERT INTO devices (name, ip_address, device_type)
-                VALUES (?, ?, ?)
-                ON CONFLICT(ip_address) DO UPDATE SET
-                    name = excluded.name,
-                    device_type = excluded.device_type
-                """,
-                (result["name"], result["ip"], result["type"]),
-            )
-            device_row = connection.execute(
-                "SELECT id FROM devices WHERE ip_address = ?",
-                (result["ip"],),
-            ).fetchone()
-            connection.execute(
-                """
-                INSERT INTO monitoring_history
-                    (device_id, checked_at, is_available, latency_ms)
-                VALUES (?, ?, ?, ?)
-                """,
-                (
-                    device_row[0],
-                    checked_at,
-                    int(result["available"]),
-                    result["latency_ms"],
-                ),
-            )
+        with connection:
+            for result in results:
+                connection.execute(
+                    """
+                    INSERT INTO devices (name, ip_address, device_type)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(ip_address) DO UPDATE SET
+                        name = excluded.name,
+                        device_type = excluded.device_type
+                    """,
+                    (result["name"], result["ip"], result["type"]),
+                )
+                device_row = connection.execute(
+                    "SELECT id FROM devices WHERE ip_address = ?",
+                    (result["ip"],),
+                ).fetchone()
+                connection.execute(
+                    """
+                    INSERT INTO monitoring_history
+                        (device_id, checked_at, is_available, latency_ms)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (
+                        device_row[0],
+                        checked_at,
+                        int(result["available"]),
+                        result["latency_ms"],
+                    ),
+                )
 
     return checked_at
 
 
 def get_monitoring_history(
-    database_path: Path = DEFAULT_DATABASE_PATH,
+    database_path: Optional[Path] = None,
     device_ip: Optional[str] = None,
 ) -> List[Dict]:
     """Return stored monitoring records, optionally filtered by device IP."""
-    if not Path(database_path).exists():
+    database_path = resolve_database_path(database_path)
+    if not database_path.exists():
         return []
 
-    with sqlite3.connect(database_path) as connection:
+    with closing(sqlite3.connect(database_path)) as connection:
         connection.row_factory = sqlite3.Row
         if device_ip is None:
             rows = connection.execute(
