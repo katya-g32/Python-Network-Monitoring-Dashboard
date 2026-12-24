@@ -16,6 +16,8 @@ flowchart LR
     Save --> AlertLogic["Alert transition logic<br/>alert_manager.py"]
     AlertLogic --> AlertTable[("alerts")]
     Save --> Terminal["Terminal report and<br/>new event messages"]
+    Terminal --> Notifier["Optional webhook notifier<br/>notifications/webhook.py"]
+    Notifier --> Channel["Slack-compatible channel"]
     DeviceTable --> Dashboard["Streamlit dashboard<br/>dashboard.py"]
     HistoryTable --> Dashboard
     AlertTable --> Dashboard
@@ -27,9 +29,11 @@ flowchart LR
 - **Device configuration** provides the simulated device inventory, status, and latency values.
 - **Monitoring functions** translate configuration into availability and latency observations.
 - **Mode selection** keeps simulation as the default and uses TCP service checks only when `--mode tcp` is supplied.
+- **Interval loop** optionally repeats completed cycles after a configured pause; Ctrl+C exits the loop cleanly.
 - **Database layer** upserts device metadata and appends timestamped monitoring history.
 - **Alert logic** creates an incident on the first offline observation, ignores continued offline observations while that incident is active, and resolves it on recovery.
 - **Terminal runner** prints each cycle and reports alert transitions from that cycle.
+- **Webhook notifier** sends only new outage/recovery events when `NETWORK_MONITOR_WEBHOOK_URL` is configured; delivery failures do not undo saved history.
 - **Dashboard** reads SQLite and presents the latest state, alert status, recent recoveries, and filtered latency history.
 
 SQLite stores alert transitions with the monitoring cycle. This keeps the observation and its corresponding alert state consistent when a cycle succeeds, and avoids duplicate active incidents for the same device.
