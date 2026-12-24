@@ -1,11 +1,13 @@
 """Store configured devices and monitoring snapshots in SQLite."""
 
-import sqlite3
 import os
+import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
+
+from app.alerts.alert_manager import update_availability_alert
 
 
 DEFAULT_DATABASE_PATH = Path(__file__).resolve().parents[2] / "network_monitor.db"
@@ -45,8 +47,19 @@ def initialize_database(database_path: Optional[Path] = None) -> None:
                 FOREIGN KEY (device_id) REFERENCES devices (id)
             );
 
+            CREATE TABLE IF NOT EXISTS alerts (
+                id INTEGER PRIMARY KEY,
+                device_id INTEGER NOT NULL,
+                opened_at TEXT NOT NULL,
+                resolved_at TEXT,
+                FOREIGN KEY (device_id) REFERENCES devices (id)
+            );
+
             CREATE INDEX IF NOT EXISTS idx_monitoring_history_device_time
                 ON monitoring_history (device_id, checked_at);
+
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_one_active_per_device
+                ON alerts (device_id) WHERE resolved_at IS NULL;
             """
         )
 
@@ -95,6 +108,12 @@ def save_monitoring_cycle(
                         result["latency_ms"],
                     ),
                 )
+                update_availability_alert(
+                    connection,
+                    device_row[0],
+                    bool(result["available"]),
+                    checked_at,
+                )
 
     return checked_at
 
@@ -132,5 +151,55 @@ def get_monitoring_history(
                 """,
                 (device_ip,),
             ).fetchall()
+
+    return [dict(row) for row in rows]
+
+
+def get_alerts(
+    database_path: Optional[Path] = None,
+    active_only: bool = False,
+) -> List[Dict]:
+    """Return alert records, optionally limited to current outages."""
+    database_path = resolve_database_path(database_path)
+    if not database_path.exists():
+        return []
+
+    query = """
+        SELECT d.name, d.ip_address, d.device_type, a.opened_at, a.resolved_at
+        FROM alerts AS a
+        JOIN devices AS d ON d.id = a.device_id
+    """
+    if active_only:
+        query += " WHERE a.resolved_at IS NULL"
+    query += " ORDER BY a.opened_at DESC, a.id DESC"
+
+    with closing(sqlite3.connect(database_path)) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(query).fetchall()
+
+    return [dict(row) for row in rows]
+
+
+def get_alert_events(
+    checked_at: str,
+    database_path: Optional[Path] = None,
+) -> List[Dict]:
+    """Return alerts opened or resolved during one monitoring cycle."""
+    database_path = resolve_database_path(database_path)
+    if not database_path.exists():
+        return []
+
+    with closing(sqlite3.connect(database_path)) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            """
+            SELECT d.name, d.ip_address, a.opened_at, a.resolved_at
+            FROM alerts AS a
+            JOIN devices AS d ON d.id = a.device_id
+            WHERE a.opened_at = ? OR a.resolved_at = ?
+            ORDER BY d.id
+            """,
+            (checked_at, checked_at),
+        ).fetchall()
 
     return [dict(row) for row in rows]
