@@ -13,6 +13,7 @@ The project demonstrates Python modules, SQLite persistence, stateful alert hand
 - Writes timestamped observations to SQLite.
 - Opens one alert when a device first goes offline and suppresses repeats during that outage.
 - Resolves the alert when the device returns online.
+- Optionally sends outage and recovery messages to a Slack-compatible incoming webhook.
 - Shows current device status, active alerts, recent recoveries, and latency history in Streamlit.
 - Handles inaccessible and corrupt database files with dashboard guidance.
 - Tests monitoring, persistence, alert lifecycle, and dashboard behavior using temporary databases.
@@ -39,6 +40,8 @@ python -m app.main --mode tcp --timeout 1.5
 
 TCP availability describes whether the configured service port accepts a connection, not whether the complete device is powered on. Failed or timed-out connections have no latency value.
 
+To keep checking every 30 seconds, add `--interval 30` to either command. Each check completes before the timer starts, so cycles do not overlap. Press Ctrl+C to stop; without `--interval`, the command runs one cycle and exits.
+
 Start the dashboard in a second terminal:
 
 ```powershell
@@ -57,6 +60,10 @@ Open the local address printed by Streamlit. The dashboard reads `network_monito
 
 The alert row keeps both the incident start (`opened_at`) and recovery (`resolved_at`) timestamps. A partial unique index allows only one unresolved alert for each device.
 
+## Optional webhook notifications
+
+To deliver alert transitions to Slack, configure an incoming webhook for a Slack app and set `NETWORK_MONITOR_WEBHOOK_URL` in the terminal before starting the monitoring runner. The URL is a credential, so do not commit it to the project. If it is not configured, the app uses its existing terminal messages. Delivery happens after the cycle is stored; a failed post is reported without undoing the monitoring data. See Slack's [incoming webhook setup guide](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/).
+
 ## Run automated tests
 
 ```powershell
@@ -69,4 +76,4 @@ Database-backed tests create temporary SQLite files, so they do not add test obs
 
 All bundled IP addresses and service ports are illustrative. Simulation latency is read from configuration and availability comes from the configured status. TCP mode measures a real connection to the configured port; the bundled private addresses are examples and may not exist on the current network.
 
-Possible later extensions include configurable check intervals, notification integrations, SNMP, device-specific adapters, Docker packaging, and deployment documentation.
+Possible later extensions include SNMP, device-specific adapters, Docker packaging, and deployment documentation.

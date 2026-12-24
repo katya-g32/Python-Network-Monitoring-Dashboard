@@ -44,7 +44,9 @@ To demonstrate the flow, set a device status to `offline` in `app/devices/device
 2. [x] Improve dashboard handling of inaccessible and corrupt SQLite databases.
 3. [x] Prepare portfolio documentation, an architecture diagram, and demo materials.
 4. [x] Add an opt-in TCP service availability check while keeping simulation as the default.
-5. Consider ICMP checks, configurable check intervals, notification integrations, SNMP, device integrations, and Docker as later extensions.
+5. [x] Add an optional monitoring interval and graceful Ctrl+C shutdown.
+6. [x] Add optional outage and recovery notifications through a Slack-compatible webhook.
+7. Consider ICMP checks, SNMP, device integrations, and Docker as later extensions.
 
 Portfolio resources:
 
@@ -76,6 +78,29 @@ python -m app.main --mode tcp --timeout 1.5
 ```
 
 Before using TCP mode, replace the illustrative IP addresses and ports in `app/devices/device_config.py` with devices and services you are authorized to monitor. A successful TCP connection means that service port accepted a connection; a timeout or refused connection is reported as unavailable. It does not prove that a device is powered off.
+
+To repeat checks every 30 seconds, add `--interval 30`. The interval is the pause after a complete cycle; checks run one at a time. Press Ctrl+C to stop cleanly. Omitting `--interval` runs one cycle and exits:
+
+```powershell
+python -m app.main --mode tcp --timeout 1.5 --interval 30
+```
+
+The same interval option works with simulation, which remains the default:
+
+```powershell
+python -m app.main --interval 30
+```
+
+## Optional notifications
+
+The runner can send new outage and recovery events to a Slack-compatible incoming webhook. Create an incoming webhook for a Slack app, then set its URL in the environment; keep the URL private and out of source control. In PowerShell, set it for the current terminal session:
+
+```powershell
+$env:NETWORK_MONITOR_WEBHOOK_URL = "<your incoming webhook URL>"
+python -m app.main --interval 30
+```
+
+If the variable is unset, monitoring continues with terminal alerts only. Webhook delivery occurs after the monitoring data is saved. If delivery fails, the runner reports the failure and continues; it does not retry or roll back the cycle. Slack documents [creating and sending to incoming webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/).
 
 Run the dashboard from the project root:
 
@@ -109,6 +134,8 @@ app/
     availability.py
     latency.py
     tcp_check.py
+  notifications/
+    webhook.py
   main.py
 dashboard/
   dashboard.py
@@ -116,6 +143,9 @@ requirements.txt
 network_monitor.db  # created automatically when the report is run
 tests/
   test_monitoring.py
+  test_tcp_check.py
+  test_main.py
+  test_webhook.py
   test_alerts.py
   test_database.py
   test_dashboard.py
