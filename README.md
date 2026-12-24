@@ -1,6 +1,6 @@
 # Python Network Monitoring Dashboard
 
-A staged project for monitoring a simulated network. The project now has a five-device inventory, simulated monitoring report, SQLite history, and a Streamlit dashboard.
+A staged project for monitoring a simulated network. It includes a five-device inventory, simulated monitoring report, SQLite history, a Streamlit dashboard, and outage/recovery alerts.
 
 ## Project plan
 
@@ -28,12 +28,28 @@ All device IPs, statuses, and latency values are illustrative. The current miles
 - [x] Install Python 3.11+ and Streamlit in the project environment, then launch and review the dashboard.
 - [x] Add automated dashboard and database tests using temporary SQLite files.
 
+### Milestone 3: automated availability alerts
+
+- [x] Create one alert when a device first goes offline.
+- [x] Suppress repeat alerts while the same outage remains active.
+- [x] Resolve the alert and record recovery time when the device returns online.
+- [x] Show new outage/recovery events in the terminal and active/recent alerts in the dashboard.
+- [x] Add automated tests for outage transitions, duplicate suppression, and recovery using temporary SQLite databases.
+
+To demonstrate the flow, set a device status to `offline` in `app/devices/device_config.py` and run `python -m app.main`. The first offline run opens an alert; later offline runs do not create duplicates. Set the device back to `online` and run again to resolve the alert and report recovery.
+
 ### Next milestones
 
-1. Add alerts for outages, duplicate suppression, and recovery.
-2. Improve handling of database and dashboard failures.
-3. Prepare portfolio documentation, an architecture diagram, and demo materials.
-4. Consider real ICMP/TCP checks, SNMP, Cisco device integration, and Docker as later extensions.
+1. [x] Add automated tests for alert transitions, duplicate suppression, and recovery.
+2. [x] Improve dashboard handling of inaccessible and corrupt SQLite databases.
+3. [x] Prepare portfolio documentation, an architecture diagram, and demo materials.
+4. [x] Add an opt-in TCP service availability check while keeping simulation as the default.
+5. Consider ICMP checks, configurable check intervals, notification integrations, SNMP, device integrations, and Docker as later extensions.
+
+Portfolio resources:
+
+- [Portfolio demo guide](docs/portfolio-demo.md)
+- [Architecture and data flow](docs/architecture.md)
 
 ## Setup
 
@@ -47,11 +63,19 @@ python -m pip install -r requirements.txt
 
 If `py -3.13` does not find the interpreter, use the full path to its `python.exe` to create `.venv`. You can run commands without activating the environment by using `.venv\Scripts\python.exe` in place of `python`.
 
-Run the simulated report from the project root:
+Run the simulated report from the project root (this remains the default and does not contact any devices):
 
 ```powershell
 python -m app.main
 ```
+
+The optional TCP mode attempts a real connection to each device's configured `tcp_port` and records the measured connection time:
+
+```powershell
+python -m app.main --mode tcp --timeout 1.5
+```
+
+Before using TCP mode, replace the illustrative IP addresses and ports in `app/devices/device_config.py` with devices and services you are authorized to monitor. A successful TCP connection means that service port accepted a connection; a timeout or refused connection is reported as unavailable. It does not prove that a device is powered off.
 
 Run the dashboard from the project root:
 
@@ -75,6 +99,8 @@ To simulate an outage, change a device's `status` to `offline` in `app/devices/d
 
 ```text
 app/
+  alerts/
+    alert_manager.py
   database/
     database.py
   devices/
@@ -82,6 +108,7 @@ app/
   monitoring/
     availability.py
     latency.py
+    tcp_check.py
   main.py
 dashboard/
   dashboard.py
@@ -89,7 +116,10 @@ requirements.txt
 network_monitor.db  # created automatically when the report is run
 tests/
   test_monitoring.py
+  test_alerts.py
   test_database.py
   test_dashboard.py
 docs/
+  architecture.md
+  portfolio-demo.md
 ```
